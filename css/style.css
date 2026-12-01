@@ -227,3 +227,4 @@ h3.sub{margin:14px 0 4px;font-size:15px;color:#1f3a5f}
 .wkt td.wb{background:#e1edff;color:#2b6cb0;font-size:15px}
 .wkt td.full{background:#fde8e6;color:#a3271f}
 .wkt tr.me td{background:#f0f8f1}.wkt tr.me td.wb{background:#e1edff}.wkt tr.me td.full{background:#fde8e6}
+.rmrow{border:0;background:none;color:#b44;font-size:13px;cursor:pointer;padding:0 4px;opacity:.55}.rmrow:hover{opacity:1}

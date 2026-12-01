@@ -157,7 +157,8 @@ function renderWeek() {
   const per = new Map(), P = r => { let x = per.get(r.sicil); if (!x) { x = { sicil: r.sicil, ad: r.ad || r.sicil, c: {} }; per.set(r.sicil, x); } return x; };
   for (const r of wkAtt) { const c = (P(r).c[r.date] ??= {}); c[r.type] = r.planned; }
   for (const r of wkOff) { const c = (P(r).c[r.date] ??= {}); c.off = true; }
-  const list = [...per.values()].sort(cmpPeople), t = x => x.replace(':', '.');
+  const hasAtt = new Set(wkAtt.map(r => r.sicil)), known = employees.length ? new Set(employees.map(e => e.sicil)) : null;
+  const list = [...per.values()].filter(x => hasAtt.has(x.sicil) && (!known || known.has(x.sicil))).sort(cmpPeople), t = x => x.replace(':', '.');   // yalnızca izin kaydı kalan / silinmiş kişiler görünmesin
   let bn = 0;
   const cell = c => c && (c.giris || c.cikis)
     ? `<td class="wc${c.giris === SABAH_GIRIS && c.cikis === '21:15' ? ' full' : ''}"><span>${c.giris ? t(c.giris) : '–'}</span><span>${c.cikis ? t(c.cikis) : '–'}</span></td>`
@@ -644,7 +645,7 @@ function renderEditor(ws, dates, list, ovs = new Map(), ctx = null, att = null) 
   const draw = () => {
     list.forEach(p => { p.orig ??= p.cells.map(cellTxt); });
     out.innerHTML = `${qbarHTML()}${ctx && !ctx.err ? `<div class="rowbtn"><button type="button" class="btn light small" id="btnKal">${showKal() ? 'Aylık kalanı gizle' : 'Aylık kalanı göster'}</button><span class="hint">${monthLabel(ctx.M)} · soluk sayı: aylık hedeften kalan saat</span></div>` : me && !me.magaza ? `<p class="hint">Aylık kalan saat ${monthLabel(S.sayacBas)} ayından itibaren hesaplanır.</p>` : ''}<div class="tw ocr"><table><thead><tr><th>Çalışan</th>${DN.map((d, i) => `<th>${d}<br><small>${fmtDate(dates[i]).slice(0, 5)}</small></th>`).join('')}<th>Toplam<br><small>saat</small></th></tr></thead><tbody>${
-      list.map((p, ri) => `<tr data-r="${ri}"><td><b>${esc(p.ad)}</b><br><small class="hint">${esc(p.sicil)}</small></td>${
+      list.map((p, ri) => `<tr data-r="${ri}"><td><b>${esc(p.ad)}</b><br><small class="hint">${esc(p.sicil)}</small> <button type="button" class="rmrow" data-rm="${ri}" title="Bu kişiyi bu haftadan kaldır">✕</button></td>${
         p.cells.map((c, ci) => { const t = cellTxt(c), v = t === 'B' ? '' : t, ov = p.orig[ci] === 'B' ? '' : p.orig[ci];
           return `<td>${tcell(v, v === '' ? 'off' : v !== ov ? 'chg' : '', `data-orig="${esc(ov)}"`, v === '' && (!p.fresh || p.bm?.[ci]))}</td>`; }).join('')}<td class="tot"><button type="button" class="totbtn" data-tot="${ri}" title="Mola ve süreleri göster / elle düzelt"><b>–</b></button><button type="button" class="kalan" data-kal="${ri}" hidden title="Aylık kalan saat — ayrıntı ve düzeltme için dokunun"></button></td></tr>`).join('') ||
       `<tr><td colspan="9" class="empty">Bu hafta için kayıt yok. Aşağıdan kişi ekleyip saat girebilirsiniz.</td></tr>`}</tbody></table></div>
@@ -658,6 +659,15 @@ function renderEditor(ws, dates, list, ovs = new Map(), ctx = null, att = null) 
     out.querySelectorAll('.cell').forEach(inp => inp.oninput = () => {
       inp.className = 'cell' + (parseCell(inp.value, true) === null ? ' err' : inp.value.trim() !== inp.dataset.orig ? ' chg' : /^b?$/i.test(inp.value.trim()) ? ' off' : ''); });
     $('#btnEdSave').onclick = save;
+    out.querySelectorAll('.rmrow').forEach(b => b.onclick = async () => {
+      const p = list[+b.dataset.rm]; if (!p || !confirm(`${p.ad} (${p.sicil}) bu haftanın (${fmtDate(dates[0]).slice(0, 5)} – ${fmtDate(dates[6]).slice(0, 5)}) tüm vardiya ve izin kayıtlarından kaldırılsın mı?`)) return;
+      b.disabled = true;
+      try {
+        const bt = writeBatch(db);
+        for (const d of dates) { bt.delete(doc(db, 'offdays', `${d}_${p.sicil}`)); bt.delete(doc(db, 'attendance', `${d}_${p.sicil}_giris`)); bt.delete(doc(db, 'attendance', `${d}_${p.sicil}_cikis`)); }
+        await bt.commit(); attCache.clear(); keep(); list.splice(+b.dataset.rm, 1); draw(); toast('Kişi bu haftadan kaldırıldı.');
+      } catch (err) { b.disabled = false; toast('Kaldırılamadı: ' + err.message); }
+    });
     out.querySelectorAll('.cell').forEach(inp => inp.addEventListener('input', () => updTot(inp.closest('tr'))));
     out.querySelectorAll('.totbtn').forEach(b => b.onclick = () => openMesai(+b.dataset.tot));
     out.querySelectorAll('.kalan').forEach(b => b.onclick = () => openAylik(+b.dataset.kal));
