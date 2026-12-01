@@ -210,7 +210,7 @@ function renderDash() {
   $('#ttlWork').textContent = (isToday ? 'Bugün Çalışanlar' : `Çalışanlar – ${fmtDate(selDate)}`) + (scope() ? ' · ' + storeName(scope()) : '');
   const ps = people();
   const sabah = ps.filter(p => p.group !== 'aksam'), aksam = ps.filter(p => p.group === 'aksam' || isFull(p));   // 08:45-21:15 olanlar iki listede
-  const izin = offRows.filter(o => !ps.some(p => p.sicil === o.sicil)).sort(cmpPeople);
+  const izin = offRows.filter(o => !ps.some(p => p.sicil === o.sicil) && (!employees.length || employees.some(e => e.sicil === o.sicil))).sort(cmpPeople);   // silinmiş sicilin artık izin kaydı görünmesin
   $('#listWork').innerHTML = col('Sabahçılar', sabah, workRow, 'sabah') + col('Akşamcılar', aksam, workRow, 'aksam') +
     (izin.length ? col('İzinliler', izin, izinRow, 'izin') : '');
 
@@ -506,6 +506,8 @@ async function loadEditor() {
     const m = new Map();
     snap.forEach(d => { const r = d.data(); if (!inScope(r)) return; let p = m.get(r.sicil); if (!p) { p = { sicil: r.sicil, ad: r.ad, cells: Array(7).fill(null) }; m.set(r.sicil, p); }
       const i = dates.indexOf(r.date); p.cells[i] ??= {}; p.cells[i][r.type] = r.planned; });
+    try { (await getDocs(query(collection(db, 'offdays'), where('date', 'in', dates)))).forEach(d => { const r = d.data(); if (!inScope(r) || m.has(r.sicil)) return;   // yalnızca izin kaydı kalanlar da görünsün (✕ ile temizlenebilsin)
+      m.set(r.sicil, { sicil: r.sicil, ad: r.ad || employees.find(e => e.sicil === r.sicil)?.ad || r.sicil, cells: Array(7).fill(null) }); }); } catch { }
     const list = [...m.values()].sort(cmpPeople);
     renderEditor(ws, dates, list, await loadMesai(ws), await loadMonthCtx(ws), await loadAtt(ws));
   } catch (e) { out.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
